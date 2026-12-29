@@ -133,7 +133,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
 
     _attr_should_poll = False
     _attr_translation_key = "smarther"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = TEMP_STEP
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
     _attr_preset_modes = SETTABLE_PRESETS
@@ -257,7 +257,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
         """HomeKit shows frost protection: off, or a frost-level setpoint."""
         if not _usable(self._homekit):
             return False
-        target = self.target_temperature
+        target = self.native_target_temperature
         return not self._homekit_on() or (
             target is not None and target <= FROST_GUARD_TEMP
         )
@@ -296,7 +296,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
         """Drop the commands the sources now confirm."""
         pending = self._sync.pending
         if "temperature" in pending:
-            target = self.target_temperature
+            target = self.native_target_temperature
             if target is not None and abs(target - pending["temperature"]) < TEMP_TOLERANCE:
                 self._sync.forget("temperature")
         if "hvac" in pending and _usable(self._homekit):
@@ -339,7 +339,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
             {**self._sync.pending, **self._sync.accepted},
             self._last_by,
             self._netatmo_preset(aliases=False),
-            self.target_temperature,
+            self.native_target_temperature,
         )
 
     async def _log_command(self, what: str) -> None:
@@ -449,7 +449,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
         return HVACAction.HEATING if action == HVACAction.HEATING else HVACAction.IDLE
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Measured temperature from HomeKit."""
         state = self._homekit
         if not _usable(state):
@@ -457,7 +457,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
         return _as_float(state.attributes.get(ATTR_CURRENT_TEMPERATURE))
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Heating setpoint from HomeKit."""
         state = self._homekit
         if not _usable(state):
@@ -549,7 +549,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
         self._unsub_settle = None
         if self._hold_temperature is None or not self._homekit_on():
             return
-        target = self.target_temperature
+        target = self.native_target_temperature
         if target is None or target == self._hold_temperature:
             return
         if target <= FROST_GUARD_TEMP:
@@ -597,7 +597,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
                 # Turned off somewhere else: the hold no longer applies.
                 if _usable(self._homekit):
                     self._stop_hold("HomeKit reports the thermostat off")
-            elif self.target_temperature != self._hold_temperature:
+            elif self.native_target_temperature != self._hold_temperature:
                 self._schedule_settle()
         self.async_write_ha_state()
 
@@ -616,7 +616,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
                 self._stop_hold(f"Netatmo reports preset {preset}")
             elif (
                 self._netatmo_preset() == PRESET_SCHEDULE
-                and self.target_temperature != self._hold_temperature
+                and self.native_target_temperature != self._hold_temperature
             ):
                 self._schedule_settle()
         self.async_write_ha_state()
@@ -743,7 +743,7 @@ class SmartherHybridClimate(ClimateEntity, RestoreEntity):
                 # first, then hold the setpoint it brings.
                 await self._netatmo_apply(PRESET_SCHEDULE)
                 await asyncio.sleep(TURN_ON_SETTLE_SECONDS)
-            target = self.target_temperature
+            target = self.native_target_temperature
             if target is not None and target > FROST_GUARD_TEMP:
                 self._hold_temperature = target
                 # Turn the current value into a manual change.
